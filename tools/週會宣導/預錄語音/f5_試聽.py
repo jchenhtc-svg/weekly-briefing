@@ -127,8 +127,14 @@ def zh_number(n):
     return out
 
 
+# 破音字：F5 常把「重新、重開、重做」的「重」念成 zhòng（重要的重）。這些「再一次」的意思要念 chóng，
+# 給 F5 的文字換成同音的「崇」（2026-12-03 使用者聽到「重開」念錯）。重要、重點、嚴重、尊重不受影響。
+CHONG = re.compile(r"重(?=[新查開灌做貼複來試裝傳派啟設跑寫修打拆接測])")
+
+
 def spoken(text):
     """給 F5 念的文字：阿拉伯數字換成中文念法。代碼（E-217、跟英文字母黏在一起的）一個一個念。"""
+    text = CHONG.sub("崇", text)
     text = re.sub(r"(?<=[A-Za-z])-?(\d+)", lambda m: " " + "".join(DIGITS[int(c)] for c in m.group(1)), text)
     return re.sub(r"\d+", lambda m: zh_number(int(m.group())) if len(m.group()) <= 4 else "".join(DIGITS[int(c)] for c in m.group()), text)
 
@@ -202,8 +208,14 @@ def main(argv):
     print(f"[f5] 模型載入 {time.monotonic() - t0:.0f}s", flush=True)
 
     limit = int(os.environ.get("F5_LIMIT") or 0)
-    wavs, silent = [], set()
+    # F5_ONLY=003,014：只重配這幾句（其他句的音檔不動），用在個別句子念錯時
+    only = {x.strip().zfill(3) if x.strip().isdigit() else x.strip()
+            for x in (os.environ.get("F5_ONLY") or "").split(",") if x.strip()}
+    wavs, silent, done = [], set(), []
     for i, (tag, text) in enumerate(segs[:limit] if limit else segs):
+        if only and names[i] not in only:
+            continue
+        done.append(names[i])
         ref_wav, ref_text = refs[tag]
         t = time.monotonic()
         wav = work / f"{i + 1:03d}-{tag}.wav"
@@ -224,6 +236,8 @@ def main(argv):
 
     for f in out.glob("*.mp3"):
         f.unlink()
+    if not wavs:
+        sys.exit(f"F5_ONLY={','.join(sorted(only))} 沒有對到任何一句（這集的句子是 {names[0]}～{names[-1]}）")
     gap = work / "gap.wav"
     sh("ffmpeg", "-y", "-f", "lavfi", "-i", "anullsrc=r=24000:cl=mono", "-t", "0.5", str(gap))
 
@@ -256,12 +270,12 @@ def main(argv):
         old = json.loads((folder / "台詞.json").read_text(encoding="utf-8")) if (folder / "台詞.json").exists() else {}
         if not old.get("lines"):
             old["lines"] = script_lines(code)
-        for wav, name in zip(norm, names):
+        for wav, name in zip(norm, done):
             sh("ffmpeg", "-y", "-i", str(wav), "-ar", "24000", "-ac", "1", "-b:a", "48k", str(folder / f"{name}.mp3"))
         manifest = {"engine": "F5-TTS（參考音＝Azure 語音）", "multi_voice": True, "lines": old["lines"],
                     "durations": targets}
         (folder / "台詞.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=1), encoding="utf-8")
-        print(f"✅ 語音/{code}/ 換成 F5 的聲音（{len(names)} 句）")
+        print(f"✅ 語音/{code}/ 換成 F5 的聲音（{len(done)} 句：{'、'.join(done) if only else '全部'}）")
     shutil.rmtree(work, ignore_errors=True)  # Windows 上暫存檔偶爾還被佔用，刪不掉就留著，不影響結果
     refs_desc = "、".join(f"{k}＝{v['來源']}" for k, v in json.loads((REF_DIR / "參考音.json").read_text(encoding="utf-8")).items())
     (out / "說明.txt").write_text(
