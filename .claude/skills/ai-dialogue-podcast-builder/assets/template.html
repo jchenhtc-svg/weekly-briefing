@@ -222,6 +222,25 @@ button.exGo{display:inline-block;margin:4px 6px 0 0;padding:4px 10px;font-size:1
 .exScore.fail{background:#fee2e2;color:#7f1d1d}
 .scnStatCard .q{font-size:13px;font-weight:800;margin-bottom:6px;line-height:1.5}
 
+.figWrap{display:none}
+/* 圖解模式（FIGURE）：圖在右、角色縮到左邊一欄；圖裡 data-step 的元素照台詞的 fig 步驟一步一步出現 */
+.stage.hasFig{flex-direction:row;align-items:stretch}
+.stage.hasFig .figWrap{display:flex;flex:1;min-width:0;position:relative;z-index:2;align-items:center;justify-content:center;padding:2px 14px 12px 0}
+.figWrap svg{width:100%;height:auto;max-height:100%;overflow:visible}
+.stage.hasFig .charWrap{flex:0 0 24%;padding:10px 4px 46px;justify-content:center}
+.stage.hasFig .charSvg{width:140px;height:158px}
+.stage.hasFig .char3d{width:170px;height:192px}
+.stage.hasFig .roleLabel{left:12%}
+.figWrap [data-step]{opacity:0;transition:opacity .6s ease}
+.figWrap [data-step].on{opacity:1}
+.figWrap [data-step].dim{opacity:.18}
+.figWrap [data-step].hide{opacity:0}
+.figWrap .draw{stroke-dasharray:1;stroke-dashoffset:1;transition:stroke-dashoffset .9s ease .15s}
+.figWrap .on .draw{stroke-dashoffset:0}
+.figWrap .pop{transform-box:fill-box;transform-origin:center;transform:scale(.3);transition:transform .5s cubic-bezier(.3,1.6,.5,1)}
+.figWrap .on .pop,.figWrap .pop.on{transform:scale(1)}
+.figWrap [data-step].now{animation:figPulse 1.5s ease-in-out 2}
+@keyframes figPulse{0%,100%{filter:none}50%{filter:drop-shadow(0 0 7px rgba(245,158,11,.95))}}
 .charWrap{position:relative;flex:1;display:flex;align-items:flex-end;justify-content:center;padding:10px 20px 20px;left:auto;bottom:auto;transform:none}
 .charSvg{width:180px;height:204px;display:block;filter:none;animation:charBob 2.6s ease-in-out infinite}
 @keyframes charBob{0%,100%{transform:translateY(0)}50%{transform:translateY(-5px)}}
@@ -303,6 +322,8 @@ select.voice-select{width:100%;font-size:12px;padding:8px 10px;border-radius:8px
   .speechBubble{font-size:32px}
   .charSvg{width:250px;height:283px}
   .char3d{width:300px;height:340px}
+  .stage.hasFig .charSvg{width:180px;height:204px}
+  .stage.hasFig .char3d{width:220px;height:250px}
   .speechBubble.final .quoteLine{font-size:30px}
   .speechBubble.final .endQuestion{font-size:23px}
   .responseInput{font-size:16px}
@@ -318,6 +339,12 @@ select.voice-select{width:100%;font-size:12px;padding:8px 10px;border-radius:8px
   .panelWrap{min-height:440px}
   .charSvg{width:140px;height:158px}
   .char3d{width:180px;height:204px}
+  .stage.hasFig{flex-direction:column}
+  .stage.hasFig .figWrap{padding:2px 6px 0}
+  .stage.hasFig .charWrap{flex:0 0 auto;order:2;padding:0 0 34px}
+  .stage.hasFig .charSvg{width:96px;height:109px}
+  .stage.hasFig .char3d{width:120px;height:136px}
+  .stage.hasFig .roleLabel{left:50%}
   .speechBubble{font-size:20px}
   .speechBubble.final .quoteLine{font-size:20px}
   .speechBubble.final .endQuestion{font-size:16px}
@@ -456,6 +483,7 @@ select.voice-select{width:100%;font-size:12px;padding:8px 10px;border-radius:8px
           <svg id="charSvg" class="charSvg" viewBox="0 0 150 170"></svg>
           <canvas id="char3d" class="char3d" aria-hidden="true"></canvas>
         </div>
+        <div class="figWrap" id="figWrap" aria-hidden="true"></div>
         <div class="reactionMark" id="reactionMark"></div>
         <div class="roleLabel center" id="roleLabel"></div>
       </div>
@@ -554,17 +582,22 @@ const VOICE_CLIPS = null;
 const OPEN_QUESTION = null;
 // 每一點（TAKEAWAYS）的「相近說法」：結尾畫面用 R 統計全場學習心得各提到哪幾點；沒有就是 []
 const TAKEAWAY_KEYWORDS = [];
+// 圖解模式：一張 SVG（字串），裡面要逐步出現的元素加 data-step="N"（可再加 data-dim="M"：到第 M 步變淡；data-hide="M"：到第 M 步消失）；
+// 台詞的 meta 寫 {fig:N} 就畫到第 N 步（沒寫就沿用上一句）。沒有就是 null
+const FIGURE = null;
 
 // flatten SCRIPT into d[] (dialogue) + PANELS[] (per-line HUD metadata) + ICONS[] (per-scene icon)
 const d = [];
 const PANELS = [];
 const ICONS = [];
+let figStep = 0;
 SCRIPT.forEach((scene, sceneIdx) => {
   scene.lines.forEach(line => {
     const [role, text, meta] = line;
+    if(meta && meta.fig != null) figStep = meta.fig;
     d.push([role, text]);
     const expr = (meta && meta.expr) || DEFAULT_EXPR[role] || "neutral";
-    PANELS.push({bg: scene.bg, icon: scene.icon, expr, effect: (meta && meta.effect) || null, sfx: (meta && meta.sfx) || "", tag: scene.tag, sceneIdx});
+    PANELS.push({bg: scene.bg, icon: scene.icon, expr, effect: (meta && meta.effect) || null, sfx: (meta && meta.sfx) || "", tag: scene.tag, sceneIdx, fig: figStep});
     ICONS.push({left: ROLES[role].side==="left" ? [] : [scene.icon], right: ROLES[role].side==="left" ? [scene.icon] : []});
   });
 });
@@ -1051,6 +1084,7 @@ function render(){
   panelCount.textContent = `${p.sceneIdx-s0+1}/${s1-s0+1}`;
   dotsRow.innerHTML = SCRIPT.slice(s0, s1+1).map((s,idx) => `<span class="pdot${idx+s0===p.sceneIdx?" active":""}"></span>`).join("");
 
+  if(FIGURE) setFigStep(p.fig);
   charSvg.innerHTML = faceSVG(role, p.expr);
   CHAR3D.show(role, p.expr, meta); // 立體角色；載不到 three.js 就維持上面的平面版
   reactionMark.innerHTML = markSVG(EXPR_MARK[p.expr]);
@@ -1083,6 +1117,21 @@ function render(){
   }
   bar.style.background = meta.color;
   bar.style.width = ((i+1)/d.length*100)+"%";
+}
+
+// 圖解模式：第 n 步以前的元素都顯示，剛好第 n 步的閃一下；data-dim 到了就變淡
+function setFigStep(n){
+  document.querySelectorAll("#figWrap [data-step]").forEach(el => {
+    const s = +el.dataset.step, on = s <= n;
+    el.classList.toggle("on", on);
+    el.classList.toggle("now", on && s === n && n > 0);
+    el.classList.toggle("dim", el.dataset.dim != null && n >= +el.dataset.dim);
+    el.classList.toggle("hide", el.dataset.hide != null && n >= +el.dataset.hide);
+  });
+}
+if(FIGURE){
+  document.getElementById("figWrap").innerHTML = FIGURE;
+  document.querySelector(".stage").classList.add("hasFig");
 }
 
 function loadVoices(){

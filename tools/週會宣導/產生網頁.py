@@ -129,7 +129,9 @@ def build_data_block(ep):
         + "const EXAM = " + js(ep.get("exam")) + ";\n"
         + "const VOICE_CLIPS = " + js(voice_clips(ep)) + ";\n"
         + "const OPEN_QUESTION = " + js(ep.get("open_question")) + ";\n"
-        + "const TAKEAWAY_KEYWORDS = " + js(ep.get("takeaway_keywords", [])) + ";\n\n"
+        + "const TAKEAWAY_KEYWORDS = " + js(ep.get("takeaway_keywords", [])) + ";\n"
+        # 圖解模式：ep["figure"] 是 SVG 字串（呼叫端從 figure_file 讀進來），台詞 meta 的 fig 決定畫到第幾步
+        + "const FIGURE = " + js(ep.get("figure")) + ";\n\n"
     )
 
 
