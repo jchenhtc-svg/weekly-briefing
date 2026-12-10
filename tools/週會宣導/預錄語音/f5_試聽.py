@@ -37,7 +37,11 @@ VOICE_DIR = ROOT / "語音"
 # 參考音：固定放在 預錄語音/F5參考音/<角色標籤>.mp3，文字在 參考音.json
 # （從第十四篇、AI 素養第二堂的 Azure 語音剪出來的；固定一份，集數換成 F5 之後參考音也不會跟著變）
 REF_DIR = HERE / "F5參考音"
-TAGS = {"主持人": "主持人", "阿凱工程師": "阿凱", "主管": "主管", "客戶": "客戶", "AI助理": "AI助理"}
+TAGS = {"主持人": "主持人", "阿凱工程師": "阿凱", "主管": "主管", "客戶": "客戶", "AI助理": "AI助理",
+        "講師": "主持人", "阿凱": "阿凱"}  # 主管管理課程的角色名稱借用同一組參考音
+# 給腳本檔路徑（例如 ../南部據點長/主管課程/腳本/01-力場分析.json）就配那份腳本，
+# 音檔放在那個課程自己的 語音/<代號>/（不是週會宣導的 語音/）
+EP_FILE = None
 
 
 def sh(*cmd):
@@ -68,6 +72,8 @@ def make_refs(work):
 def load_episode(code):
     sys.path.insert(0, str(ROOT))
     import 產生網頁 as gen
+    if EP_FILE:
+        return gen, json.loads(EP_FILE.read_text(encoding="utf-8"))
     ep = next((e for e in (json.loads(p.read_text(encoding="utf-8")) for p in gen.all_script_paths())
                if gen.ep_key(e) == code), None)
     if not ep:
@@ -174,7 +180,15 @@ def target_durations(code, segs):
 
 
 def main(argv):
+    global EP_FILE, VOICE_DIR
     code = (argv or ["15"])[0]
+    if code.endswith(".json"):
+        EP_FILE = Path(code).resolve()
+        _, ep = load_episode(code)
+        sys.path.insert(0, str(ROOT))
+        import 產生網頁 as gen
+        code = gen.ep_key(ep)
+        VOICE_DIR = EP_FILE.parent.parent / "語音"
     script = next((HERE / "輸出" / code).glob("*_F5旁白稿.txt"), None) if (HERE / "輸出" / code).is_dir() else None
     segs = parse_script(script) if script else segs_from_episode(code)
     out = REPO / "內部試聽" / f"F5-第{code}篇"
