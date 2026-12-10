@@ -517,10 +517,11 @@ function historyTable(compare, totalAll){
 // ==== 據點同仁完成率長條圖（使用者 2026-12-10：高雄同仁完成率做成圖表，標百分比）====
 // 每人一條，分母只算「已開放」的集數／堂數（開放管理的設定＋主題頁預設）；USB 算 10 個單元。
 // 主辦人可以切換據點（預設高雄），據點長只看得到自己據點。名字只在後台畫面上，不寫進程式。
-let chartRegion = "高雄", chartSeries = "all", chartShown = "";
+// chartScnOnly：只算有情境卡回饋的集數（52 週第十篇起；AI 素養每堂都有）——使用者 2026-12-10 要高雄從這裡開始分析
+let chartRegion = "高雄", chartSeries = "all", chartShown = "", chartScnOnly = true;
 const CHART_SERIES = [["all", "整體"], ["52", "工程師的價值"], ["ai", "AI 素養"], ["usb", "USB 資安"]];
 function personRates(x){
-  const open = (eps) => openLoaded ? eps.filter(e => isOpenNow(e.key)) : eps;
+  const open = (eps) => eps.filter(e => (!openLoaded || isOpenNow(e.key)) && (!chartScnOnly || (e.scenarios || []).length));
   const o52 = open(x.eps52), oAi = open(x.epsAi);
   const d52 = x.done52.filter(e => o52.includes(e)).length, dAi = x.doneAi.filter(e => oAi.includes(e)).length;
   const u = x.usb || {done: 0, total: 0};
@@ -540,12 +541,13 @@ function regionChartHtml(list){
     .sort((a, b) => b.v - a.v || a.name.localeCompare(b.name, "zh-Hant"));
   const label = CHART_SERIES.find(c => c[0] === chartSeries)[1];
   const avg = people.length ? people.reduce((a, p) => a + p.v, 0) / people.length : 0;
-  const W = 720, rowH = 34, top = 60, left = 150, barW = W - left - 70, H = top + people.length * rowH + 30;
+  const W = 720, rowH = 34, top = 76, left = 150, barW = W - left - 70, H = top + people.length * rowH + 30;
   const color = (v) => v >= .8 ? "#16a34a" : v >= .5 ? "#f59e0b" : "#dc2626";
   const pct = (v) => Math.round(v * 100) + "%";
   const svg = `<svg id="regionChartSvg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="100%" style="max-width:${W}px;font-family:'Noto Sans TC','Microsoft JhengHei',sans-serif">`
     + `<rect width="${W}" height="${H}" fill="#fff"/>`
     + `<text x="${W / 2}" y="22" text-anchor="middle" font-size="17" font-weight="800" fill="#1f2937">${esc(region)}據點同仁完成率（${esc(label)}）</text>`
+    + `<text x="${W / 2}" y="40" text-anchor="middle" font-size="12" fill="#6b7280">${chartScnOnly ? "情境卡回饋集數起算：工程師的價值第十篇起、AI 素養、USB 10 單元" : "全部已開放集數"}・${esc(new Date().toLocaleDateString("zh-TW"))}</text>`
     + [0, .25, .5, .75, 1].map(t => `<line x1="${left + barW * t}" y1="${top - 6}" x2="${left + barW * t}" y2="${H - 24}" stroke="#e5e7eb"/>`
       + `<text x="${left + barW * t}" y="${H - 8}" text-anchor="middle" font-size="11" fill="#6b7280">${t * 100}%</text>`).join("")
     + people.map((p, k) => { const y = top + k * rowH;
@@ -561,14 +563,17 @@ function regionChartHtml(list){
     + `<div class="hint" style="display:flex;gap:12px;flex-wrap:wrap;align-items:center">`
     + (leadRegion ? "" : `<label>據點 <select id="chartRegionSel">${regions.map(r => `<option${r === region ? " selected" : ""}>${esc(r)}</option>`).join("")}</select></label>`)
     + `<label>項目 <select id="chartSeriesSel">${CHART_SERIES.map(([k, n]) => `<option value="${k}"${k === chartSeries ? " selected" : ""}>${n}</option>`).join("")}</select></label>`
+    + `<label><input type="checkbox" id="chartScnSel"${chartScnOnly ? " checked" : ""}> 只算有情境卡回饋的集數（工程師的價值第十篇起）</label>`
     + `<span>🟩 80% 以上　🟧 50～79%　🟥 未滿 50%　藍虛線＝據點平均</span></div>`
     + (people.length ? svg : `<div class="ep empty">${esc(region)}據點還沒有同仁名單</div>`)
-    + `<p class="hint">完成率＝已完成 ÷ ${openLoaded ? "目前已開放" : "全部"}的集數／堂數（每集完成＝情境卡都答＋寫學習心得）；USB 以 10 個單元計；「整體」三個系列合計。滑鼠移到長條上看完成幾集。</p></section>`;
+    + `<p class="hint">完成率＝已完成 ÷ ${openLoaded ? "目前已開放" : "全部"}${chartScnOnly ? "、有情境卡回饋" : ""}的集數／堂數（每集完成＝情境卡都答＋寫學習心得）；USB 以 10 個單元計；「整體」三個系列合計。滑鼠移到長條上看完成幾集。</p></section>`;
 }
 function wireRegionChart(){
   const rs = $("chartRegionSel"), ss = $("chartSeriesSel"), png = $("chartPng");
   if(rs) rs.onchange = () => { chartRegion = rs.value; render(); };
   if(ss) ss.onchange = () => { chartSeries = ss.value; render(); };
+  const cs = $("chartScnSel");
+  if(cs) cs.onchange = () => { chartScnOnly = cs.checked; render(); };
   if(png) png.onclick = () => {
     const svg = $("regionChartSvg"); if(!svg) return;
     const vb = svg.viewBox.baseVal, img = new Image(), scale = 2;
